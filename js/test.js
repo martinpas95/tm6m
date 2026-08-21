@@ -369,6 +369,7 @@ TM6M.test = (function () {
 
   function render() {
     var t = TM6M.state.current;
+    el('test-patient-name').textContent = t.paciente || '';
     el('test-timer').textContent = TM6M.ui.fmtTime(getElapsedMs());
     el('lap-meters').textContent = t.metrosPorVuelta;
     updateMetersUI();

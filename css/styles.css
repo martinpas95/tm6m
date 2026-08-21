@@ -288,6 +288,17 @@ textarea {
 }
 .checkbox-label input[type="checkbox"] { width: 1.2em; height: 1.2em; }
 
+/* Nombre del paciente, discreto arriba de la pantalla de la prueba (para poder
+   llamarlo mientras camina de un vistazo, sin que compita con el cronómetro) */
+.test-patient-banner {
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  margin: 0 0 0.2rem;
+}
+.test-patient-banner:empty { display: none; }
+
 /* Timer */
 .timer-block { text-align: center; padding: 0.6rem 0 0.9rem; }
 .timer-ring-wrap { position: relative; width: 220px; height: 220px; margin: 0 auto; }
