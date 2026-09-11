@@ -32,7 +32,8 @@ TM6M.home = (function () {
       var meta = document.createElement('div');
       meta.className = 'test-item-meta';
       var metrosTot = TM6M.calc.metrosTotales(t.filas);
-      meta.textContent = fmtDate(t.fecha) + ' · ' + metrosTot + ' m' + (t.finalizado ? '' : ' · sin terminar');
+      var estadoTexto = t.finalizado ? '' : (canResumeWalk(t) ? ' · caminata en curso' : ' · sin terminar');
+      meta.textContent = fmtDate(t.fecha) + ' · ' + metrosTot + ' m' + estadoTexto;
       info.appendChild(name);
       info.appendChild(meta);
 
@@ -62,12 +63,26 @@ TM6M.home = (function () {
 
       li.appendChild(info);
       li.appendChild(actions);
-      // Un test "sin terminar" (guardado provisorio de la caminata, o interrumpido antes
-      // de generar el informe) no tiene sentido abrirlo como informe de solo lectura con
-      // datos incompletos — se abre directo en edición para poder completarlo.
-      li.addEventListener('click', function () { t.finalizado ? openForView(t) : openForEdit(t); });
+      // Un test "sin terminar" no tiene sentido abrirlo como informe de solo lectura con
+      // datos incompletos. Si la interrupción fue DURANTE la caminata (walkDone:false,
+      // ya arrancó el cronómetro real), se retoma en vivo con el tiempo real transcurrido
+      // en vez de mandarlo a Revisión — ver DECISIONS.md. Si ya había terminado la
+      // caminata (recuperación/revisión interrumpida), se abre en edición como antes.
+      li.addEventListener('click', function () {
+        if (t.finalizado) { openForView(t); return; }
+        if (canResumeWalk(t)) { resumeWalk(t); return; }
+        openForEdit(t);
+      });
       list.appendChild(li);
     });
+  }
+
+  function canResumeWalk(t) {
+    // Comparación estricta con "false" (no solo falsy): un test guardado ANTES de
+    // este cambio no tiene el campo walkDone (queda undefined). Para esos, no hay
+    // forma de saber si la caminata ya había terminado o no, así que por las dudas
+    // se sigue mandando a Revisión como antes, en vez de asumir que se puede retomar.
+    return !t.finalizado && t.walkDone === false && !!t.startedAt;
   }
 
   function openForView(t) {
@@ -80,6 +95,12 @@ TM6M.home = (function () {
     TM6M.state.current = JSON.parse(JSON.stringify(t));
     TM6M.review.render();
     TM6M.ui.showView('review');
+  }
+
+  function resumeWalk(t) {
+    TM6M.state.current = JSON.parse(JSON.stringify(t));
+    TM6M.test.resume();
+    TM6M.ui.toast('Retomando la caminata en curso...');
   }
 
   function startNewTest() {

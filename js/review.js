@@ -114,10 +114,24 @@ TM6M.review = (function () {
       t.paradas.forEach(function (p, idx) {
         var row = document.createElement('div');
         row.className = 'parada-review-row';
+        var head = document.createElement('div');
+        head.className = 'parada-review-head';
         var title = document.createElement('p');
         title.className = 'sub-label';
         title.textContent = 'Parada ' + (idx + 1) + ': minuto ' + TM6M.calc.fmtMinSec(p.inicioSec) + (TM6M.calc.isNum(p.finSec) ? (' – ' + TM6M.calc.fmtMinSec(p.finSec)) : ' (sin retomar)');
-        row.appendChild(title);
+        head.appendChild(title);
+        var delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'parada-review-del';
+        delBtn.title = 'Eliminar esta parada del informe';
+        delBtn.textContent = '\u{1F5D1}';
+        delBtn.addEventListener('click', function () {
+          if (!confirm('¿Eliminar esta parada del informe? No va a aparecer en el informe final.')) return;
+          t.paradas.splice(t.paradas.indexOf(p), 1);
+          render();
+        });
+        head.appendChild(delBtn);
+        row.appendChild(head);
         var box = document.createElement('div');
         box.appendChild(TM6M.ui.fieldBlock('SpO2 %', function (b) {
           TM6M.ui.buildNumberInput(b, p.spo2 === undefined ? null : p.spo2, function (v) { p.spo2 = v; }, { placeholder: '%', min: TM6M.calc.LIMITES.spo2Min, max: TM6M.calc.LIMITES.spo2Max });

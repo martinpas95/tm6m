@@ -9,26 +9,26 @@
 // real, hay que bumpear el mismo N en TRES lugares a la vez: CACHE_NAME acá abajo, la lista
 // CORE_FILES (para que coincida exactamente con las URLs que pide index.html) y los "?v=N"
 // de los <script>/<link> en index.html.
-var CACHE_NAME = 'tm6m-v18';
+var CACHE_NAME = 'tm6m-v19';
 var CORE_FILES = [
   './',
   './index.html',
   './manifest.json',
-  './css/styles.css?v=18',
-  './js/storage.js?v=18',
-  './js/calc.js?v=18',
-  './js/ui.js?v=18',
-  './js/logo.js?v=18',
-  './js/pdf.js?v=18',
-  './js/google.js?v=18',
-  './js/home.js?v=18',
-  './js/patient.js?v=18',
-  './js/test.js?v=18',
-  './js/recovery.js?v=18',
-  './js/review.js?v=18',
-  './js/report.js?v=18',
-  './js/settings.js?v=18',
-  './js/main.js?v=18',
+  './css/styles.css?v=19',
+  './js/storage.js?v=19',
+  './js/calc.js?v=19',
+  './js/ui.js?v=19',
+  './js/logo.js?v=19',
+  './js/pdf.js?v=19',
+  './js/google.js?v=19',
+  './js/home.js?v=19',
+  './js/patient.js?v=19',
+  './js/test.js?v=19',
+  './js/recovery.js?v=19',
+  './js/review.js?v=19',
+  './js/report.js?v=19',
+  './js/settings.js?v=19',
+  './js/main.js?v=19',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './assets/logo-sanatorio.jpg'

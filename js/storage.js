@@ -2,7 +2,7 @@ window.TM6M = window.TM6M || {};
 TM6M.state = TM6M.state || { current: null };
 // Se actualiza a mano en cada cambio real que se sube — se muestra en Ajustes
 // para poder confirmar de un vistazo si el celular ya tiene la última versión.
-TM6M.APP_VERSION = '2026-08-21.1';
+TM6M.APP_VERSION = '2026-09-10.1';
 
 TM6M.storage = (function () {
   var KEY_TESTS = 'tm6m_tests_v1';
@@ -141,6 +141,11 @@ TM6M.model = (function () {
       paradas: [],
       terminoAnticipado: null,
       startedAt: null,
+      // false mientras la caminata está en curso (permite retomarla en vivo si se
+      // interrumpe sin querer); true apenas termina la caminata y arranca la
+      // recuperación — a partir de ahí un test sin terminar se abre en Revisión,
+      // no se intenta retomar el cronómetro de la caminata.
+      walkDone: false,
       recuperacion: { fcAlMinuto: null, recuperaFcEnMin: null, recuperaSatEnMin: null },
       oxigeno: { suplementario: false, detalle: '' },
       notas: { hipertensivos: false, dificultadSensado: false, dificultadSensadoDetalle: '', libre: '' },

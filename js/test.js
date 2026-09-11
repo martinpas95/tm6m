@@ -14,9 +14,11 @@ TM6M.test = (function () {
 
   function getElapsedMs() { return Date.now() - startedAt; }
 
-  // Guardado provisorio cada 2 minutos mientras dura la caminata, para no perder
-  // todo lo cargado si se cierra la app antes de llegar al guardado definitivo del
-  // informe. Es solo un upsert en localStorage (rápido, no toca la UI), y el test
+  // Guardado provisorio cada 30 segundos mientras dura la caminata, más un guardado
+  // inmediato apenas arranca y después de cada acción de carga de datos (vuelta,
+  // parada, minuto completado) — para no perder la caminata si se cierra/recarga la
+  // app sin querer (ej. deslizar para abajo y disparar el "pull to refresh" del
+  // navegador). Es solo un upsert en localStorage (rápido, no toca la UI), y el test
   // queda como "no finalizado" hasta que se guarde/envíe el informe de verdad.
   function autosave() {
     TM6M.storage.upsertTest(TM6M.state.current);
@@ -27,6 +29,7 @@ TM6M.test = (function () {
     t.vueltas = [];
     t.paradas = [];
     t.terminoAnticipado = null;
+    t.walkDone = false;
     manualMetros = {};
     openRow = null;
     notifiedBoundary = {};
@@ -40,13 +43,50 @@ TM6M.test = (function () {
     clearInterval(timerInterval);
     timerInterval = setInterval(tick, 250);
     clearInterval(autosaveInterval);
-    autosaveInterval = setInterval(autosave, 120000);
+    autosaveInterval = setInterval(autosave, 30000);
 
     TM6M.ui.setLeaveGuard('test', function () {
       return confirm('¿Salir de la prueba en curso? El cronómetro se detendrá.');
     });
 
     recomputeMetros();
+    render();
+    TM6M.ui.showView('test');
+    tick();
+    autosave();
+  }
+
+  // Retomar en vivo una caminata que quedó "en curso" (walkDone:false) porque la
+  // app se cerró o se recargó sin querer. El cronómetro sigue el tiempo REAL
+  // transcurrido desde t.startedAt (no arranca de nuevo en 00:00), así que si
+  // pasaron, por ejemplo, 45 segundos mientras la app estaba cerrada, al volver el
+  // cronómetro ya muestra esos 45 segundos corridos, igual que si nunca se hubiera
+  // interrumpido. Se reconstruye el estado (vueltas, parada activa, metros ya
+  // cargados a mano) a partir de lo último guardado por autosave().
+  function resume() {
+    var t = TM6M.state.current;
+    startedAt = new Date(t.startedAt).getTime();
+    manualMetros = {};
+    for (var i = 1; i <= 6; i++) {
+      if (t.filas[i].metros !== null) manualMetros[i] = true;
+    }
+    openRow = null;
+    notifiedBoundary = {};
+    pendingEarlyFinish = null;
+    var ultimaParada = t.paradas.length ? t.paradas[t.paradas.length - 1] : null;
+    detenido = !!(ultimaParada && ultimaParada.finSec === null);
+
+    el('lap-meters').textContent = t.metrosPorVuelta;
+
+    clearInterval(timerInterval);
+    timerInterval = setInterval(tick, 250);
+    clearInterval(autosaveInterval);
+    autosaveInterval = setInterval(autosave, 30000);
+
+    TM6M.ui.setLeaveGuard('test', function () {
+      return confirm('¿Salir de la prueba en curso? El cronómetro se detendrá.');
+    });
+
     render();
     TM6M.ui.showView('test');
     tick();
@@ -62,6 +102,7 @@ TM6M.test = (function () {
     updateDirectionBox();
     renderRows();
     TM6M.ui.vibrate(30);
+    autosave();
   }
 
   function lapCountsByMinute() {
@@ -173,6 +214,7 @@ TM6M.test = (function () {
   function finishWalk() {
     clearInterval(timerInterval);
     clearInterval(autosaveInterval);
+    TM6M.state.current.walkDone = true;
     autosave();
     TM6M.ui.setLeaveGuard('test', null);
     TM6M.ui.toast('Caminata finalizada, iniciando recuperación');
@@ -198,6 +240,7 @@ TM6M.test = (function () {
       TM6M.ui.vibrate(50);
     }
     renderParadas();
+    autosave();
   }
 
   function renderParadas() {
@@ -358,6 +401,7 @@ TM6M.test = (function () {
             TM6M.ui.vibrate(60);
             renderRows();
             if (i === 6) finishWalk();
+            else autosave();
           });
           body.appendChild(doneBtn);
         }
@@ -386,5 +430,5 @@ TM6M.test = (function () {
     el('btn-test-finish').addEventListener('click', requestEarlyFinish);
   }
 
-  return { init: init, start: start, render: render };
+  return { init: init, start: start, resume: resume, render: render };
 })();
