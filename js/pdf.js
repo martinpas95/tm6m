@@ -1,8 +1,10 @@
 window.TM6M = window.TM6M || {};
 
 // Genera un PDF real (no depende de window.print()) para poder adjuntarlo por mail o subirlo a Drive.
-// Diseño tipo informe clínico profesional, A4, con paginación defensiva por si el contenido
-// (paradas, notas, observaciones) no entra en una sola página.
+// Diseño tipo informe clínico profesional, A4. El informe tiene que quedar SIEMPRE en una sola
+// hoja: build() lo dibuja con tamaños normales y, si no entra, lo vuelve a dibujar achicando
+// primero los espacios y después apenas la letra (ver ESCALAS), hasta que entre en una página.
+// Solo si ni con la escala más chica entra (contenido enorme) pasa a una segunda hoja.
 TM6M.pdfgen = (function () {
   var PRIMARY = [11, 110, 120];
   var PRIMARY_DARK = [7, 62, 71];
@@ -15,6 +17,16 @@ TM6M.pdfgen = (function () {
   var LIGHT_GRAY = [214, 224, 225];
   var TILE_BORDER = [203, 221, 223];
   var TILE_FILL = [246, 251, 251];
+
+  // [g, h, f]: del diseño normal al más compacto.
+  //  g = espacios vacíos entre bloques (se achican primero y bastante);
+  //  h = alturas de filas/renglones que llevan texto (acompañan a la letra, si no los
+  //      títulos y las etiquetas se pisan);
+  //  f = tamaño de letra (el último en tocarse, y con piso: nunca menos de ~85%).
+  var ESCALAS = [
+    [1, 1, 1], [0.75, 1, 1], [0.5, 1, 1], [0.35, 0.95, 0.98], [0.25, 0.9, 0.96],
+    [0.15, 0.85, 0.94], [0.1, 0.8, 0.92], [0.05, 0.75, 0.9], [0, 0.7, 0.88], [0, 0.65, 0.86]
+  ];
 
   function fmt(v, suffix) {
     if (v === null || v === undefined || v === '' || (typeof v === 'number' && isNaN(v))) return '—';
@@ -33,11 +45,18 @@ TM6M.pdfgen = (function () {
   function fmtCell(v) { return (v === null || v === undefined || v === '') ? '—' : String(v); }
   function tileValue(v, unit) { return (v === null || v === undefined) ? '—' : (v + (unit ? (' ' + unit) : '')); }
 
-  function build(t, settings) {
+  // kg: factor de espacios vacíos, kh: de alturas con texto, kf: de tamaño de letra.
+  function render(t, settings, kg, kh, kf) {
     var c = TM6M.calc;
     var r = c.computeReport(t);
     var jsPDFCtor = window.jspdf && window.jspdf.jsPDF;
     if (!jsPDFCtor) throw new Error('jsPDF no está disponible (sin conexión la primera vez que se usa).');
+
+    function G(v) { return v * kg; }
+    function H(v) { return v * kh; }
+    // Para bloques con etiqueta y valor apilados: se achican menos, así el texto no se pisa.
+    function HT(v) { return v * Math.max(kh, 0.88); }
+    function F(v) { return v * kf; }
 
     var doc = new jsPDFCtor({ unit: 'mm', format: 'a4' });
     var pageW = doc.internal.pageSize.getWidth();
@@ -65,35 +84,37 @@ TM6M.pdfgen = (function () {
       }
     }
 
+    // Cada título lleva un espacio fijo arriba (3,4 mm) (no se achica) para no pisar lo anterior.
     function sectionHeading(text) {
-      ensureSpace(8);
+      ensureSpace(3.4 + HT(8));
+      y += 3.4;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.3);
+      doc.setFontSize(F(9.3));
       setText(PRIMARY);
       doc.text(text.toUpperCase(), marginX, y);
-      y += 1.3;
+      y += HT(1.3);
       setDraw(ACCENT);
       doc.setLineWidth(0.9);
       doc.line(marginX, y, marginX + 16, y);
       doc.setLineWidth(0.2);
       setText(TEXT);
-      y += 3.8;
+      y += HT(3.8);
     }
 
     function fieldRowMulti(fields, rowH) {
-      rowH = rowH || 8.2;
+      rowH = HT(rowH || 8.2) + 0.7;
       var totalWeight = fields.reduce(function (s, f) { return s + (f[2] || 1); }, 0);
       var x = marginX;
       fields.forEach(function (f) {
         var w = contentW * ((f[2] || 1) / totalWeight);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.3);
+        doc.setFontSize(F(7.3));
         setText(GRAY);
         doc.text(f[0].toUpperCase(), x, y);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(f[3] || 10.5);
+        doc.setFontSize(F(f[3] || 10.5));
         setText(TEXT);
-        doc.text(fmt(f[1]), x, y + 4.8);
+        doc.text(fmt(f[1]), x, y + 3.6 + HT(1.2));
         x += w;
       });
       setText(TEXT);
@@ -101,33 +122,34 @@ TM6M.pdfgen = (function () {
     }
 
     function fieldRowFull(label, value, size) {
-      size = size || 10.5;
-      ensureSpace(10);
+      size = F(size || 10.5);
+      ensureSpace(HT(10));
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.3);
+      doc.setFontSize(F(7.3));
       setText(GRAY);
       doc.text(label.toUpperCase(), marginX, y);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(size);
       setText(TEXT);
-      var lineH = size * 0.4 + 0.7;
+      var lineH = size * 0.4 + 0.7 * kf;
       var lines = doc.splitTextToSize(fmt(value), contentW);
-      doc.text(lines, marginX, y + 4.3);
+      doc.text(lines, marginX, y + 3.3 + HT(1.0));
       setText(TEXT);
-      y += 4.3 + lines.length * lineH + 1.2;
+      y += 3.3 + HT(1.0) + lines.length * lineH + G(1.2);
     }
 
     function bulletParagraph(text) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
+      doc.setFontSize(F(10));
       var wrapW = contentW - 5;
       var lines = doc.splitTextToSize(text, wrapW);
-      ensureSpace(lines.length * 4.4 + 2);
+      var lineH = 4.4 * kf;
+      ensureSpace(lines.length * lineH + G(2));
       setFill(ACCENT);
-      doc.circle(marginX + 1, y - 1.3, 0.8, 'F');
+      doc.circle(marginX + 1, y - 1.3 * kf, 0.8, 'F');
       setText(TEXT);
-      doc.text(lines, marginX + 5, y);
-      y += lines.length * 4.4 + 2;
+      doc.text(lines, marginX + 5, y, { lineHeightFactor: 1.15 });
+      y += lines.length * lineH + G(2);
     }
 
     // ---------- Encabezado ----------
@@ -164,7 +186,7 @@ TM6M.pdfgen = (function () {
     doc.text(settings.matricula || '', pageW - marginX, 18.2, { align: 'right' });
     setText(TEXT);
 
-    y = bandH + 5;
+    y = bandH + 1.2 + G(1.4);
 
     // ---------- Datos del paciente ----------
     sectionHeading('Datos del paciente');
@@ -172,18 +194,21 @@ TM6M.pdfgen = (function () {
     fieldRowMulti([['Edad', fmt(t.edad, 'años')], ['Sexo', t.sexo === 'M' ? 'Masculino' : 'Femenino'], ['Peso', fmt(t.peso, 'kg')], ['Talla', fmt(t.talla, 'cm')]], 8.4);
     fieldRowMulti([['BMI', r.bmi ? r.bmi.toFixed(1) : '—'], ['Técnico', t.tecnico]], 8.4);
     fieldRowFull('Diagnóstico', t.diagnostico);
-    y += 1;
+    y += G(1);
     setDraw(LIGHT_GRAY);
     doc.setLineWidth(0.3);
     doc.line(marginX, y, pageW - marginX, y);
-    y += 4.5;
+    y += G(1.1);
 
     // ---------- Tabla minuto a minuto ----------
+    // Usa las filas de r.tablaFilas: si hubo una parada, su SpO2/FC reemplazan a los del
+    // minuto de referencia (ver TM6M.calc.tablaFilas).
+    var filas = r.tablaFilas;
     var headers = ['MINUTO', 'SpO2 %', 'FC (lpm)', 'METROS', 'BORG DISNEA', 'BORG MMII'];
     var colWidths = [20, 26, 26, 26, 40, 40];
-    var headerH = 7.2;
-    var dataRowH = 6.3;
-    ensureSpace(headerH + dataRowH * t.filas.length + 6);
+    var headerH = H(7.2);
+    var dataRowH = H(6.3);
+    ensureSpace(headerH + dataRowH * filas.length + G(6));
     sectionHeading('Registro minuto a minuto');
 
     var tableX = marginX;
@@ -192,16 +217,16 @@ TM6M.pdfgen = (function () {
     doc.rect(tableX, y, contentW, headerH, 'F');
     setText([255, 255, 255]);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.2);
+    doc.setFontSize(F(8.2));
     var cx = tableX;
     headers.forEach(function (h, idx) {
-      doc.text(h, cx + colWidths[idx] / 2, y + headerH / 2 + 1.3, { align: 'center' });
+      doc.text(h, cx + colWidths[idx] / 2, y + headerH / 2 + 1.3 * kf, { align: 'center' });
       cx += colWidths[idx];
     });
     y += headerH;
     setText(TEXT);
 
-    t.filas.forEach(function (f, idx) {
+    filas.forEach(function (f, idx) {
       if (idx % 2 === 1) {
         setFill(PRIMARY_LIGHT);
         doc.rect(tableX, y, contentW, dataRowH, 'F');
@@ -211,21 +236,21 @@ TM6M.pdfgen = (function () {
       cx = tableX;
       vals.forEach(function (v, i2) {
         doc.setFont('helvetica', i2 === 0 ? 'bold' : 'normal');
-        doc.setFontSize(8.8);
-        doc.text(v, cx + colWidths[i2] / 2, y + dataRowH / 2 + 1.3, { align: 'center' });
+        doc.setFontSize(F(8.8));
+        doc.text(v, cx + colWidths[i2] / 2, y + dataRowH / 2 + 1.3 * kf, { align: 'center' });
         cx += colWidths[i2];
       });
       y += dataRowH;
     });
 
-    var tableTotalH = headerH + dataRowH * t.filas.length;
+    var tableTotalH = headerH + dataRowH * filas.length;
     setDraw(LIGHT_GRAY);
     doc.setLineWidth(0.25);
     doc.rect(tableX, tableStartY, contentW, tableTotalH);
     doc.line(tableX, tableStartY + headerH, tableX + contentW, tableStartY + headerH);
     cx = tableX;
     colWidths.forEach(function (w) { cx += w; doc.line(cx, tableStartY, cx, tableStartY + tableTotalH); });
-    y += 6.5;
+    y += G(3.1);
 
     // ---------- Resultados ----------
     var statRows = [
@@ -236,11 +261,11 @@ TM6M.pdfgen = (function () {
       ['Porcentaje FC predicha', tileValue(r.pctFc, '%')],
       ['Saturación mínima', tileValue(r.spo2Min, '%')]
     ];
-    var statRowH = 5.9;
-    var taRowH = 8.5;
-    var boxPad = 2.2;
+    var statRowH = H(5.9);
+    var taRowH = HT(8.5);
+    var boxPad = G(2.2);
     var boxH = statRows.length * statRowH + taRowH + boxPad * 2;
-    ensureSpace(boxH + 10);
+    ensureSpace(boxH + G(10));
     sectionHeading('Resultados');
 
     var boxY = y;
@@ -258,43 +283,43 @@ TM6M.pdfgen = (function () {
         doc.rect(marginX + 2.2, ry, contentW - 2.2, statRowH, 'F');
       }
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9);
+      doc.setFontSize(F(9));
       setText(TEXT);
-      doc.text(row[0], marginX + 7, ry + statRowH / 2 + 1.4);
+      doc.text(row[0], marginX + 7, ry + statRowH / 2 + 1.4 * kf);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10.5);
+      doc.setFontSize(F(10.5));
       setText(PRIMARY_DARK);
-      doc.text(row[1], marginX + contentW - 5, ry + statRowH / 2 + 1.4, { align: 'right' });
+      doc.text(row[1], marginX + contentW - 5, ry + statRowH / 2 + 1.4 * kf, { align: 'right' });
       ry += statRowH;
     });
 
     setFill(PRIMARY_LIGHT);
     doc.rect(marginX + 2.2, ry, contentW - 2.2, taRowH, 'F');
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.6);
+    doc.setFontSize(F(7.6));
     setText(GRAY);
-    doc.text('TENSIÓN ARTERIAL (inicial / final)', marginX + 7, ry + 3.5);
+    doc.text('TENSIÓN ARTERIAL (inicial / final)', marginX + 7, ry + taRowH * 0.41);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
+    doc.setFontSize(F(10.5));
     setText(PRIMARY_DARK);
-    doc.text((t.taInicial || '—') + '   »   ' + (t.taFinal || '—'), marginX + 7, ry + 7);
+    doc.text((t.taInicial || '—') + '   »   ' + (t.taFinal || '—'), marginX + 7, ry + taRowH * 0.82);
     if (r.taResp) {
       var pillTxt = r.taResp === 'adecuada' ? 'Respuesta adecuada' :
         (r.taResp === 'hipotensiva' ? 'Hipotensión' : 'Respuesta aplanada');
       var pillCol = r.taResp === 'adecuada' ? ACCENT : (r.taResp === 'hipotensiva' ? DANGER : WARN);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
+      doc.setFontSize(F(8));
       var pillW = doc.getTextWidth(pillTxt) + 7;
-      var pillH = 6;
+      var pillH = Math.min(6, taRowH - 1);
       var pillX = marginX + contentW - pillW - 4;
       var pillY = ry + (taRowH - pillH) / 2;
       setFill(pillCol);
-      doc.roundedRect(pillX, pillY, pillW, pillH, 3.2, 3.2, 'F');
+      doc.roundedRect(pillX, pillY, pillW, pillH, pillH / 2, pillH / 2, 'F');
       setText([255, 255, 255]);
-      doc.text(pillTxt, pillX + pillW / 2, pillY + pillH / 2 + 1, { align: 'center' });
+      doc.text(pillTxt, pillX + pillW / 2, pillY + pillH / 2 + 1 * kf, { align: 'center' });
     }
     setText(TEXT);
-    y = boxY + boxH + 6;
+    y = boxY + boxH + G(2.6);
 
     // ---------- Conclusión ----------
     sectionHeading('Conclusión');
@@ -304,7 +329,7 @@ TM6M.pdfgen = (function () {
 
     // ---------- Incidencias durante la prueba ----------
     if (r.paradaLines.length || r.terminoAnticipadoLine) {
-      y += 2;
+      y += G(0);
       sectionHeading('Incidencias durante la prueba');
       r.paradaLines.forEach(bulletParagraph);
       if (r.terminoAnticipadoLine) bulletParagraph(r.terminoAnticipadoLine);
@@ -319,45 +344,45 @@ TM6M.pdfgen = (function () {
     }
     if (t.notas.libre) obsLines.push(t.notas.libre);
     if (obsLines.length) {
-      y += 2;
+      y += G(0);
       sectionHeading('Observaciones');
       obsLines.forEach(bulletParagraph);
     }
 
     // ---------- Pie: nota metodológica y firma ----------
-    ensureSpace(26);
-    y += 1.5;
+    ensureSpace(22 + G(4));
+    y += G(1.5);
     setDraw(LIGHT_GRAY);
     doc.setLineWidth(0.3);
     doc.line(marginX, y, pageW - marginX, y);
-    y += 5;
+    y += 2.8 + G(2.2);
 
     doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8.3);
+    doc.setFontSize(F(8.3));
     setText(GRAY);
     var oxText = (t.oxigeno && t.oxigeno.suplementario)
       ? ('Estudio realizado con oxígeno suplementario' + (t.oxigeno.detalle ? (' (' + t.oxigeno.detalle + ')') : '') + '.')
       : 'Estudio realizado al aire ambiente (FiO2 0,21%).';
     doc.text(oxText, pageW / 2, y, { align: 'center' });
-    y += 4;
+    y += HT(4);
     doc.text('Enright PL, Sherrill DL. Am J Respir Crit Care Med. 1998; 158: 1384-1387.', pageW / 2, y, { align: 'center' });
     setText(TEXT);
 
-    y += 4.5;
-    ensureSpace(15);
+    y += 1.8 + G(2.7);
+    ensureSpace(13 + G(2));
     var sigLineW = 70;
     var sigX = pageW / 2 - sigLineW / 2;
     setDraw(GRAY);
     doc.setLineWidth(0.3);
     doc.line(sigX, y, sigX + sigLineW, y);
-    y += 4.6;
+    y += HT(4.6);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(F(10));
     setText(TEXT);
     doc.text(settings.medico || '', pageW / 2, y, { align: 'center' });
-    y += 4.2;
+    y += HT(4.2);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.3);
+    doc.setFontSize(F(8.3));
     setText(GRAY);
     doc.text((settings.especialidad ? (settings.especialidad + ' — ') : '') + (settings.matricula || ''), pageW / 2, y, { align: 'center' });
     setText(TEXT);
@@ -374,6 +399,15 @@ TM6M.pdfgen = (function () {
       setText(TEXT);
     }
 
+    return doc;
+  }
+
+  function build(t, settings) {
+    var doc = null;
+    for (var i = 0; i < ESCALAS.length; i++) {
+      doc = render(t, settings, ESCALAS[i][0], ESCALAS[i][1], ESCALAS[i][2]);
+      if (doc.internal.getNumberOfPages() === 1) return doc;
+    }
     return doc;
   }
 

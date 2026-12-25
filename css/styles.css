@@ -531,11 +531,12 @@ textarea {
 .report-sheet .report-signature { margin-top: 2.2rem; text-align: center; font-size: 0.85rem; color: var(--color-text-mute); }
 
 /* Print */
+@page { size: A4; margin: 10mm 12mm; }
 @media print {
   body { background: #fff; padding: 0; }
   .no-print { display: none !important; }
   #app-main { max-width: none; padding: 0; margin: 0; }
   .view { display: none !important; }
   .view.active { display: block !important; }
-  .report-sheet { border: none; padding: 0; border-radius: 0; }
+  .report-sheet { border: none; padding: 0; border-radius: 0; box-shadow: none; zoom: var(--print-zoom, 1); }
 }

@@ -130,13 +130,18 @@ metros por vuelta/circuito**, ver `DECISIONS.md`), conclusión en prosa, notas o
 profesional en A4: banda de encabezado con logo, ficha de datos del paciente compacta,
 tabla minuto a minuto con zebra striping, caja de resultados con acento de color y "pill" de
 color para la respuesta de TA (verde/ámbar/rojo según adecuada/aplanada/hipotensiva),
-conclusión en viñetas, pie con firma. Paginación defensiva: si el contenido no entra en una
-hoja (muchas paradas/notas), pasa a una segunda página prolijamente con encabezado de
-continuación. El caso común (sin incidencias, 0-1 parada) entra en una sola hoja A4.
+conclusión en viñetas, pie con firma. **Siempre una sola hoja A4** (desde v20): `build()`
+dibuja con `render(t, settings, kg, kh, kf)` y, si no entra, lo reintenta con la escala
+siguiente de `ESCALAS` (primero se achican los espacios, después las alturas de fila y por
+último la letra, con piso ~86%). Solo si ni con la escala más chica entra (contenido
+descomunal) cae en la paginación de respaldo (segunda página con encabezado de
+continuación). La tabla usa `r.tablaFilas` (ver DECISIONS.md).
 
 ### Impresión
 **Estado:** COMPLETA
-**Dónde:** `js/report.js` (`print`), reglas `@media print` en `css/styles.css`.
+**Dónde:** `js/report.js` (`print`, `fitSheetToOnePage`), reglas `@page` / `@media print` en
+`css/styles.css`. Desde v20 `print()` mide una copia del informe al ancho útil de la hoja y
+baja `--print-zoom` (mín. 0,70) hasta que entra en una hoja A4 (márgenes 10/12 mm).
 
 ### Envío por mail
 **Estado:** COMPLETA

@@ -354,3 +354,37 @@ explícitamente — son proyectos separados con sus propias particularidades (lo
 médico/matrícula distintos, `metrosPorVuelta` default 30 en vez de 15, técnico sin default
 fijo, carpeta de Drive propia — `driveFolderId` en su `DEFAULT_SETTINGS`, algo que este
 proyecto NO tiene).
+
+---
+
+## Informe: 2026-12-24 (v20)
+
+**DECISIÓN 1:** el informe (PDF e impresión) debe entrar SIEMPRE en una sola hoja A4.
+**QUÉ SE DECIDIÓ:** si las conclusiones/observaciones son largas se achican espacios y,
+recién después y poco, la letra (piso ~86%). No se achica más allá de eso: si ni así entra,
+pasa a una segunda hoja como último recurso.
+**IMPLEMENTACIÓN ACTUAL:** `ESCALAS` y `render()` en `js/pdf.js`; `fitSheetToOnePage()` en
+`js/report.js` + `zoom: var(--print-zoom)` en `@media print`.
+**NO MODIFICAR SIN CONSULTAR:** no.
+
+**DECISIÓN 2:** el SpO2 y la FC cargados en una parada REEMPLAZAN a los de la tabla minuto a
+minuto del informe.
+**QUÉ SE DECIDIÓ:** minuto de referencia = `floor(inicioSec/60)` limitado a 1..6 (parada a
+las 4:30 → fila del minuto 4; una parada antes del minuto 1 cae en el 1, nunca en Basal).
+Solo cuentan paradas con inicio y fin (las mismas que arman el texto "Detiene la
+caminata…"). Reemplaza SpO2 y FC solo si la parada tiene ese valor; si hay dos paradas en el
+mismo minuto gana la última. No toca Borg ni metros.
+**IMPORTANTE:** solo cambia lo que se MUESTRA en la tabla (`TM6M.calc.tablaFilas(t)` →
+`r.tablaFilas`, usada por `report.js` y `pdf.js`). Los datos guardados y los cálculos
+(desaturación, FC máxima, SpO2 mínima) siguen usando los valores originales.
+**NO MODIFICAR SIN CONSULTAR:** sí para el criterio de reemplazo (es una decisión de
+presentación clínica pedida por el usuario).
+
+**DECISIÓN 3:** la conclusión incluye SpO2 para poder copiarla a la historia clínica.
+**QUÉ SE DECIDIÓ:** línea "Inicia la caminata con SpO2 de X% y finaliza con SpO2 de Y%." (si
+falta uno de los dos se informa solo el otro; si terminó antes de tiempo, el final es el de
+ese momento) y "SpO2 mínima durante la prueba: Z%." solo si Z es menor que la final (o la
+inicial si no hay final). En el PDF se escribe "SpO2"; en pantalla `report.js` lo muestra
+como "SpO₂" (la fuente estándar de jsPDF no tiene el subíndice, igual que con FiO2).
+**IMPLEMENTACIÓN ACTUAL:** `buildConclusion` y `computeReport` en `js/calc.js`.
+**NO MODIFICAR SIN CONSULTAR:** no.

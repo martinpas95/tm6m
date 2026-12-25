@@ -63,13 +63,17 @@ TM6M.report = (function () {
     return d;
   }
 
-  function buildTable(t) {
+  // En pantalla el "2" de SpO2 va como subíndice (igual que FiO₂); el PDF usa la
+  // fuente estándar de jsPDF, que no tiene ese carácter, y deja "SpO2".
+  function sub(line) { return String(line).replace(/SpO2/g, 'SpO\u2082'); }
+
+  function buildTable(filas) {
     var table = document.createElement('table');
     var thead = document.createElement('thead');
     thead.innerHTML = '<tr><th>Minuto</th><th>SpO2%</th><th>FC</th><th>Metros</th><th>Borg Disnea</th><th>Borg MMII</th></tr>';
     table.appendChild(thead);
     var tbody = document.createElement('tbody');
-    t.filas.forEach(function (f) {
+    filas.forEach(function (f) {
       var tr = document.createElement('tr');
       var label = f.minuto === 'Basal' ? 'Basal' : f.minuto;
       tr.innerHTML = '<td>' + label + '</td><td>' + fmtCell(f.spo2) + '</td><td>' + fmtCell(f.fc) + '</td><td>' + fmtCell(f.metros) + '</td><td>' + fmtCell(f.borgDisnea) + '</td><td>' + fmtCell(f.borgMmii) + '</td>';
@@ -125,7 +129,7 @@ TM6M.report = (function () {
     fields.appendChild(fieldLine('Diagnóstico', t.diagnostico || '—', true));
     sheet.appendChild(fields);
 
-    sheet.appendChild(buildTable(t));
+    sheet.appendChild(buildTable(r.tablaFilas));
 
     var results = document.createElement('div');
     results.className = 'report-results';
@@ -144,17 +148,17 @@ TM6M.report = (function () {
     conclusion.className = 'report-conclusion';
     conclusionLines.forEach(function (line) {
       var p = document.createElement('p');
-      p.textContent = line;
+      p.textContent = sub(line);
       conclusion.appendChild(p);
     });
     paradaLines.forEach(function (line) {
       var p = document.createElement('p');
-      p.textContent = line;
+      p.textContent = sub(line);
       conclusion.appendChild(p);
     });
     if (r.terminoAnticipadoLine) {
       var pTermino = document.createElement('p');
-      pTermino.textContent = r.terminoAnticipadoLine;
+      pTermino.textContent = sub(r.terminoAnticipadoLine);
       conclusion.appendChild(pTermino);
     }
     if (r.desaturacionLine) {
@@ -209,7 +213,29 @@ TM6M.report = (function () {
     TM6M.ui.toast('Informe guardado');
   }
 
+  // Para que al imprimir el informe entre siempre en una sola hoja A4: se mide una copia
+  // del informe con el ancho útil de la hoja (A4 menos los márgenes de @page) y, si no
+  // entra a lo alto, se le baja el zoom de a poco (hasta un mínimo) vía --print-zoom.
+  function fitSheetToOnePage() {
+    var sheet = el('report-sheet');
+    var mm = 96 / 25.4;
+    var probe = sheet.cloneNode(true);
+    probe.removeAttribute('id');
+    probe.style.cssText = 'position:absolute;left:-10000px;top:0;border:none;padding:0;border-radius:0;box-shadow:none;width:' + ((210 - 24) * mm) + 'px;';
+    document.body.appendChild(probe);
+    var maxH = (297 - 20) * mm - 6;
+    var z = 1;
+    while (z > 0.7) {
+      probe.style.zoom = z;
+      if (probe.getBoundingClientRect().height <= maxH) break;
+      z = Math.round((z - 0.02) * 100) / 100;
+    }
+    document.body.removeChild(probe);
+    sheet.style.setProperty('--print-zoom', String(z));
+  }
+
   function print() {
+    try { fitSheetToOnePage(); } catch (e) { /* si falla la medición se imprime igual, sin ajuste */ }
     window.print();
   }
 

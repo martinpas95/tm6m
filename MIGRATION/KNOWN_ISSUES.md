@@ -102,8 +102,9 @@ paciente, que daba a cada campo su propia fila completa).
 **Solución:** rediseño del layout en `js/pdf.js` — campos compactados en filas compartidas,
 resultados como lista con acento de color en vez de "tiles" grandes, ajuste fino de
 paddings/gaps en cada sección. El caso común (0-1 incidencias) ahora entra con margen de
-sobra; casos con muchas paradas/notas siguen pudiendo pasar a una segunda hoja
-prolijamente (aceptado por el usuario como comportamiento correcto).
+sobra; casos con muchas paradas/notas pasaban a una segunda hoja (aceptado entonces).
+**ACTUALIZACIÓN 2026-12-24:** eso quedó SUPERADO — el usuario pidió que el informe entre
+SIEMPRE en una hoja; ver DECISIONS.md "Informe: 2026-12-24".
 **Estado:** resuelto y verificado con múltiples casos de prueba.
 
 ### Deslizar para abajo sin querer cerraba/recargaba la app y se perdía la caminata en curso

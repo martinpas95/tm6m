@@ -14,6 +14,13 @@ parada cargada por error desde Revisión. Ver `DECISIONS.md` y `KNOWN_ISSUES.md`
 detalle de cada uno — el resto de este documento describe el estado ANTERIOR a estos
 cambios (útil como historia, no como estado actual de esos puntos puntuales).
 
+**Actualización 2026-12-24:** versión `tm6m-v20` / `APP_VERSION 2026-12-24.1`. Tres
+correcciones al informe, pedidas por el usuario: (1) el PDF entra SIEMPRE en una sola hoja
+A4 (se achican espacios y, de a poco, la letra) y la impresión ajusta el zoom para lo mismo;
+(2) el SpO2 y la FC de una parada reemplazan los de la fila del minuto de referencia en la
+tabla del informe; (3) la conclusión incluye SpO2 inicial/final y la mínima si bajó. Ver
+`DECISIONS.md` (sección "Informe: 2026-12-24") y `KNOWN_ISSUES.md`.
+
 ## FUNCIONA
 
 - Historial de tests (Home): listar, buscar por nombre, editar, borrar, distinguir

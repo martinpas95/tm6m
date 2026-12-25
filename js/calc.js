@@ -75,6 +75,26 @@ TM6M.calc = (function () {
     });
   }
 
+  // Filas que se muestran en la tabla minuto a minuto del informe (pantalla y PDF).
+  // Cuando el paciente se detiene y después retoma, el SpO2 y la FC cargados en esa
+  // parada reemplazan a los del minuto de referencia (el minuto en que ocurrió: una
+  // parada en 4:30 reemplaza al minuto 4; una anterior al minuto 1 cae en el minuto 1),
+  // así el valor de la parada no queda aislado de la tabla. Si hay más de una parada en
+  // el mismo minuto gana la última. Solo cambia lo que se MUESTRA: los cálculos
+  // (desaturación, FC máxima, saturación mínima) siguen usando los datos originales.
+  function tablaFilas(t) {
+    var rows = t.filas.map(function (f) { return Object.assign({}, f); });
+    if (t.paradas) {
+      t.paradas.forEach(function (p) {
+        if (!isNum(p.inicioSec) || !isNum(p.finSec)) return;
+        var m = Math.min(6, Math.max(1, Math.floor(p.inicioSec / 60)));
+        if (isNum(p.spo2)) rows[m].spo2 = p.spo2;
+        if (isNum(p.fc)) rows[m].fc = p.fc;
+      });
+    }
+    return rows;
+  }
+
   function buildTerminoAnticipadoLine(term) {
     if (!term || !isNum(term.sec)) return null;
     return 'Se finaliza la prueba en el minuto ' + fmtMinSec(term.sec) + ' con SpO2 de ' + fmtOrDash(term.spo2) +
@@ -193,6 +213,23 @@ TM6M.calc = (function () {
       lines.push(l2);
     }
 
+    // Saturación al inicio y al final de la caminata (para que al copiar la conclusión
+    // a la historia clínica ya queden esos valores sin ir a mirar la tabla). Si falta
+    // alguno de los dos no se inventa: se informa solo el que está cargado.
+    if (isNum(ctx.spo2Ini) && isNum(ctx.spo2Fin)) {
+      lines.push('Inicia la caminata con SpO2 de ' + ctx.spo2Ini + '% y finaliza con SpO2 de ' + ctx.spo2Fin + '%.');
+    } else if (isNum(ctx.spo2Ini)) {
+      lines.push('Inicia la caminata con SpO2 de ' + ctx.spo2Ini + '%.');
+    } else if (isNum(ctx.spo2Fin)) {
+      lines.push('Finaliza la caminata con SpO2 de ' + ctx.spo2Fin + '%.');
+    }
+    // La mínima solo se agrega si quedó por debajo de la saturación final (o de la
+    // inicial, si no hay final): si coincide con la final ya está dicha arriba.
+    var spo2Ref = isNum(ctx.spo2Fin) ? ctx.spo2Fin : ctx.spo2Ini;
+    if (isNum(ctx.spo2Min) && isNum(spo2Ref) && ctx.spo2Min < spo2Ref) {
+      lines.push('SpO2 mínima durante la prueba: ' + ctx.spo2Min + '%.');
+    }
+
     if (isNum(ctx.borgDFinal) || isNum(ctx.borgMFinal)) {
       lines.push('Finaliza con BORG de disnea de ' + fmtOrDash(ctx.borgDFinal) + ' y de MMII de ' + fmtOrDash(ctx.borgMFinal) + '.');
     }
@@ -232,11 +269,18 @@ TM6M.calc = (function () {
     var finalFila = t.filas[6];
     var desat = checkDesaturacion(t);
     var taResp = classifyTaResponse(t.taInicial, t.taFinal);
+    var spo2Min = desat ? desat.min : null;
+    // Si la prueba se terminó antes de tiempo, la saturación final es la de ese momento.
+    var term = t.terminoAnticipado;
+    var spo2Fin = (term && isNum(term.spo2)) ? term.spo2 : finalFila.spo2;
 
     var conclusionLines = buildConclusion({
       pctFc: pctFc,
       metrosTot: metrosTot,
       pctMetros: pctMetros,
+      spo2Ini: t.filas[0].spo2,
+      spo2Fin: spo2Fin,
+      spo2Min: spo2Min,
       borgDFinal: finalFila.borgDisnea,
       borgMFinal: finalFila.borgMmii,
       recuperaSatMin: t.recuperacion.recuperaSatEnMin,
@@ -252,12 +296,13 @@ TM6M.calc = (function () {
       pctMetros: pctMetros,
       bmi: bmiVal,
       conclusionLines: conclusionLines,
+      tablaFilas: tablaFilas(t),
       paradaLines: buildParadaLines(t.paradas),
       terminoAnticipadoLine: buildTerminoAnticipadoLine(t.terminoAnticipado),
       taResp: taResp,
       taRespLine: buildTaRespLine(taResp),
       desaturacionLine: buildDesaturacionLine(desat),
-      spo2Min: desat ? desat.min : null
+      spo2Min: spo2Min
     };
   }
 
@@ -273,6 +318,7 @@ TM6M.calc = (function () {
     buildConclusion: buildConclusion,
     fmtMinSec: fmtMinSec,
     buildParadaLines: buildParadaLines,
+    tablaFilas: tablaFilas,
     buildTerminoAnticipadoLine: buildTerminoAnticipadoLine,
     parseTa: parseTa,
     isTaPlausible: isTaPlausible,
